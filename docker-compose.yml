@@ -10,6 +10,8 @@ services:
       # 挂载脚本以便开发时修改
       - ./admin.sh:/app/admin.sh
       - ./overleaf_admin.py:/app/overleaf_admin.py
+      # 挂载 Docker socket 以便在容器内执行 docker 命令
+      - /var/run/docker.sock:/var/run/docker.sock
     networks:
       # 连接到 Overleaf 的网络，以便访问 MongoDB
       - overleaf_network
