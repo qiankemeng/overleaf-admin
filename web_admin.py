@@ -189,6 +189,10 @@ def list_projects():
                     collaborators.append(collab_user['email'])
             proj['collaborators'] = collaborators
 
+            # 移除原始的 ObjectId 数组，避免序列化错误
+            if 'collaberator_refs' in proj:
+                del proj['collaberator_refs']
+
             if 'lastUpdated' in proj:
                 proj['lastUpdated'] = proj['lastUpdated'].isoformat() if hasattr(proj['lastUpdated'], 'isoformat') else str(proj['lastUpdated'])
 
