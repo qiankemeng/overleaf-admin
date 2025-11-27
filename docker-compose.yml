@@ -4,20 +4,25 @@ services:
     container_name: overleaf-admin
     env_file:
       - .env
+    ports:
+      # Web 管理界面端口
+      - "8801:8801"
     volumes:
       # 备份目录
       - ./backups:/backups
       # 挂载脚本以便开发时修改
       - ./admin.sh:/app/admin.sh
       - ./overleaf_admin.py:/app/overleaf_admin.py
+      - ./web_admin.py:/app/web_admin.py
+      - ./templates:/app/templates
+      - ./static:/app/static
       # 挂载 Docker socket 以便在容器内执行 docker 命令
       - /var/run/docker.sock:/var/run/docker.sock
     networks:
       # 连接到 Overleaf 的网络，以便访问 MongoDB
       - overleaf_network
     restart: unless-stopped
-    # 保持容器运行
-    command: tail -f /dev/null
+    # Web 服务会自动启动
 
 networks:
   # 使用外部网络连接到 Overleaf 的 MongoDB

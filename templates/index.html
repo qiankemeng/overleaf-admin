@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Overleaf CE 管理面板</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.0/font/bootstrap-icons.css" rel="stylesheet">
+    <style>
+        body { background-color: #f8f9fa; }
+        .sidebar { min-height: 100vh; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); }
+        .sidebar .nav-link { color: rgba(255,255,255,0.8); padding: 15px 20px; transition: all 0.3s; }
+        .sidebar .nav-link:hover, .sidebar .nav-link.active { color: #fff; background-color: rgba(255,255,255,0.1); border-radius: 8px; }
+        .sidebar .nav-link i { margin-right: 10px; font-size: 1.2em; }
+        .stat-card { border-left: 4px solid #667eea; transition: transform 0.2s; }
+        .stat-card:hover { transform: translateY(-5px); }
+        .page-header { background: white; padding: 20px; border-radius: 10px; margin-bottom: 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .content-section { display: none; }
+        .content-section.active { display: block; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .btn-action { margin: 2px; }
+        .loading { display: none; text-align: center; padding: 20px; }
+        .loading.show { display: block; }
+        .alert-float { position: fixed; top: 20px; right: 20px; z-index: 9999; min-width: 300px; }
+    </style>
+</head>
+<body>
+    <div class="container-fluid">
+        <div class="row">
+            <!-- 侧边栏 -->
+            <nav class="col-md-2 d-md-block sidebar">
+                <div class="position-sticky pt-3">
+                    <div class="text-center mb-4">
+                        <h4 class="text-white"><i class="bi bi-gear-fill"></i> Overleaf CE</h4>
+                        <p class="text-white-50">管理面板</p>
+                    </div>
+                    <ul class="nav flex-column">
+                        <li class="nav-item">
+                            <a class="nav-link active" href="#" data-section="dashboard">
+                                <i class="bi bi-speedometer2"></i> 仪表盘
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" data-section="users">
+                                <i class="bi bi-people-fill"></i> 用户管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" data-section="projects">
+                                <i class="bi bi-folder-fill"></i> 项目管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" data-section="backup">
+                                <i class="bi bi-database-fill"></i> 备份管理
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link" href="#" data-section="maintenance">
+                                <i class="bi bi-tools"></i> 系统维护
+                            </a>
+                        </li>
+                    </ul>
+                </div>
+            </nav>
+
+            <!-- 主内容区 -->
+            <main class="col-md-10 ms-sm-auto px-md-4">
+                <div id="alerts"></div>
+
+                <!-- 仪表盘 -->
+                <div id="dashboard" class="content-section active">
+                    <div class="page-header">
+                        <h2><i class="bi bi-speedometer2"></i> 系统概览</h2>
+                    </div>
+
+                    <div class="row" id="stats-cards">
+                        <div class="col-md-3 mb-4">
+                            <div class="card stat-card">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between">
+                                        <div>
+                                            <h6 class="text-muted">总用户数</h6>
+                                            <h3 id="users-total">-</h3>
+                                        </div>
+                                        <div class="text-primary fs-1"><i class="bi bi-people"></i></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 mb-4">
+                            <div class="card stat-card">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between">
+                                        <div>
+                                            <h6 class="text-muted">管理员数</h6>
+                                            <h3 id="users-admin">-</h3>
+                                        </div>
+                                        <div class="text-success fs-1"><i class="bi bi-person-badge"></i></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 mb-4">
+                            <div class="card stat-card">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between">
+                                        <div>
+                                            <h6 class="text-muted">项目总数</h6>
+                                            <h3 id="projects-total">-</h3>
+                                        </div>
+                                        <div class="text-warning fs-1"><i class="bi bi-folder"></i></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-3 mb-4">
+                            <div class="card stat-card">
+                                <div class="card-body">
+                                    <div class="d-flex justify-content-between">
+                                        <div>
+                                            <h6 class="text-muted">数据库大小</h6>
+                                            <h3 id="db-size">-</h3>
+                                        </div>
+                                        <div class="text-info fs-1"><i class="bi bi-database"></i></div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5><i class="bi bi-info-circle"></i> 系统信息</h5>
+                                </div>
+                                <div class="card-body" id="system-info">
+                                    <div class="loading show">
+                                        <div class="spinner-border text-primary" role="status"></div>
+                                        <p>加载中...</p>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5><i class="bi bi-activity"></i> 快捷操作</h5>
+                                </div>
+                                <div class="card-body">
+                                    <div class="d-grid gap-2">
+                                        <button class="btn btn-primary btn-lg" onclick="createBackupNow()">
+                                            <i class="bi bi-download"></i> 立即备份数据库
+                                        </button>
+                                        <button class="btn btn-success btn-lg" onclick="showSection('users')">
+                                            <i class="bi bi-person-plus"></i> 创建新用户
+                                        </button>
+                                        <button class="btn btn-warning btn-lg" onclick="optimizeDatabase()">
+                                            <i class="bi bi-lightning"></i> 优化数据库
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 用户管理 -->
+                <div id="users" class="content-section">
+                    <div class="page-header d-flex justify-content-between align-items-center">
+                        <h2><i class="bi bi-people-fill"></i> 用户管理</h2>
+                        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#createUserModal">
+                            <i class="bi bi-person-plus"></i> 创建用户
+                        </button>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <div class="btn-group" role="group">
+                                    <button class="btn btn-outline-primary active" onclick="loadUsers(false)">全部用户</button>
+                                    <button class="btn btn-outline-primary" onclick="loadUsers(true)">仅管理员</button>
+                                </div>
+                                <button class="btn btn-outline-secondary ms-2" onclick="loadUsers()">
+                                    <i class="bi bi-arrow-clockwise"></i> 刷新
+                                </button>
+                            </div>
+                            <div id="users-table-container">
+                                <div class="loading show">
+                                    <div class="spinner-border text-primary" role="status"></div>
+                                    <p>加载用户列表...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 项目管理 -->
+                <div id="projects" class="content-section">
+                    <div class="page-header">
+                        <h2><i class="bi bi-folder-fill"></i> 项目管理</h2>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <button class="btn btn-outline-secondary" onclick="loadProjects()">
+                                    <i class="bi bi-arrow-clockwise"></i> 刷新
+                                </button>
+                            </div>
+                            <div id="projects-table-container">
+                                <div class="loading show">
+                                    <div class="spinner-border text-primary" role="status"></div>
+                                    <p>加载项目列表...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 备份管理 -->
+                <div id="backup" class="content-section">
+                    <div class="page-header d-flex justify-content-between align-items-center">
+                        <h2><i class="bi bi-database-fill"></i> 备份管理</h2>
+                        <button class="btn btn-primary" onclick="createBackupNow()">
+                            <i class="bi bi-download"></i> 创建备份
+                        </button>
+                    </div>
+
+                    <div class="card">
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <button class="btn btn-outline-secondary" onclick="loadBackups()">
+                                    <i class="bi bi-arrow-clockwise"></i> 刷新
+                                </button>
+                            </div>
+                            <div id="backups-table-container">
+                                <div class="loading show">
+                                    <div class="spinner-border text-primary" role="status"></div>
+                                    <p>加载备份列表...</p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 系统维护 -->
+                <div id="maintenance" class="content-section">
+                    <div class="page-header">
+                        <h2><i class="bi bi-tools"></i> 系统维护</h2>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 mb-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5><i class="bi bi-database"></i> 数据库优化</h5>
+                                </div>
+                                <div class="card-body">
+                                    <p>优化数据库索引，提高查询性能。</p>
+                                    <button class="btn btn-warning" onclick="optimizeDatabase()">
+                                        <i class="bi bi-lightning"></i> 立即优化
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-4">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h5><i class="bi bi-trash"></i> 清理过期数据</h5>
+                                </div>
+                                <div class="card-body">
+                                    <p>清理已删除的过期项目数据。</p>
+                                    <div class="input-group mb-2">
+                                        <input type="number" class="form-control" id="cleanup-days" value="30" min="1">
+                                        <span class="input-group-text">天前</span>
+                                    </div>
+                                    <button class="btn btn-danger" onclick="cleanupData()">
+                                        <i class="bi bi-trash"></i> 清理数据
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- 创建用户模态框 -->
+    <div class="modal fade" id="createUserModal" tabindex="-1">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title"><i class="bi bi-person-plus"></i> 创建新用户</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="createUserForm">
+                        <div class="mb-3">
+                            <label class="form-label">邮箱 *</label>
+                            <input type="email" class="form-control" id="user-email" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">密码 *</label>
+                            <input type="password" class="form-control" id="user-password" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">名</label>
+                            <input type="text" class="form-control" id="user-firstname">
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">姓</label>
+                            <input type="text" class="form-control" id="user-lastname">
+                        </div>
+                        <div class="mb-3 form-check">
+                            <input type="checkbox" class="form-check-input" id="user-isadmin">
+                            <label class="form-check-label" for="user-isadmin">管理员权限</label>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" onclick="createUser()">创建</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="{{ url_for('static', filename='js/admin.js') }}"></script>
+</body>
+</html>

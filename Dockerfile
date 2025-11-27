@@ -27,15 +27,22 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 复制应用文件
 COPY admin.sh .
 COPY overleaf_admin.py .
+COPY web_admin.py .
+COPY templates ./templates
+COPY static ./static
 
 # 设置脚本权限
-RUN chmod +x admin.sh overleaf_admin.py
+RUN chmod +x admin.sh overleaf_admin.py web_admin.py
 
 # 创建备份目录
 RUN mkdir -p /backups
 
 # 设置环境变量
 ENV PYTHONUNBUFFERED=1
+ENV FLASK_APP=web_admin.py
 
-# 默认命令
-CMD ["./admin.sh", "help"]
+# 暴露端口
+EXPOSE 8801
+
+# 默认命令 - 启动 Web 服务
+CMD ["gunicorn", "-w", "2", "-b", "0.0.0.0:8801", "web_admin:app"]
