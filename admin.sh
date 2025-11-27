@@ -46,24 +46,35 @@ backup_database() {
     log_info "开始备份数据库..."
 
     TIMESTAMP=$(date +%Y%m%d_%H%M%S)
-    BACKUP_FILE="${BACKUP_DIR}/overleaf_backup_${TIMESTAMP}"
+    BACKUP_FILE="overleaf_backup_${TIMESTAMP}"
+    BACKUP_PATH="/tmp/${BACKUP_FILE}"
 
     mkdir -p "$BACKUP_DIR"
 
+    # 在 mongo 容器中执行备份
+    log_info "在 mongo 容器中执行 mongodump..."
     if [ -n "$MONGO_USER" ] && [ -n "$MONGO_PASSWORD" ]; then
-        mongodump --host="$MONGO_HOST" --port="$MONGO_PORT" \
-                  --username="$MONGO_USER" --password="$MONGO_PASSWORD" \
-                  --db="$MONGO_DB" --out="$BACKUP_FILE"
+        docker exec mongo mongodump \
+            --host=localhost --port=27017 \
+            --username="$MONGO_USER" --password="$MONGO_PASSWORD" \
+            --db="$MONGO_DB" --out="$BACKUP_PATH"
     else
-        mongodump --host="$MONGO_HOST" --port="$MONGO_PORT" \
-                  --db="$MONGO_DB" --out="$BACKUP_FILE"
+        docker exec mongo mongodump \
+            --host=localhost --port=27017 \
+            --db="$MONGO_DB" --out="$BACKUP_PATH"
     fi
 
-    # 压缩备份
-    tar -czf "${BACKUP_FILE}.tar.gz" -C "$BACKUP_DIR" "$(basename "$BACKUP_FILE")"
-    rm -rf "$BACKUP_FILE"
+    # 压缩备份并复制到本地
+    log_info "压缩备份文件..."
+    docker exec mongo tar -czf "${BACKUP_PATH}.tar.gz" -C /tmp "${BACKUP_FILE}"
 
-    log_info "备份完成: ${BACKUP_FILE}.tar.gz"
+    # 将备份文件复制到宿主机
+    docker cp mongo:"${BACKUP_PATH}.tar.gz" "${BACKUP_DIR}/${BACKUP_FILE}.tar.gz"
+
+    # 清理 mongo 容器中的临时文件
+    docker exec mongo rm -rf "${BACKUP_PATH}" "${BACKUP_PATH}.tar.gz"
+
+    log_info "备份完成: ${BACKUP_DIR}/${BACKUP_FILE}.tar.gz"
 
     # 清理旧备份
     if [ -n "$BACKUP_RETENTION_DAYS" ]; then
@@ -96,21 +107,30 @@ restore_database() {
 
     log_info "开始恢复数据库..."
 
-    # 解压备份
-    TEMP_DIR=$(mktemp -d)
-    tar -xzf "$backup_file" -C "$TEMP_DIR"
+    RESTORE_TMP="/tmp/restore_$(date +%Y%m%d_%H%M%S)"
 
-    # 恢复数据库
+    # 将备份文件复制到 mongo 容器
+    docker cp "$backup_file" mongo:"${RESTORE_TMP}.tar.gz"
+
+    # 在 mongo 容器中解压
+    docker exec mongo mkdir -p "$RESTORE_TMP"
+    docker exec mongo tar -xzf "${RESTORE_TMP}.tar.gz" -C "$RESTORE_TMP"
+
+    # 执行恢复
     if [ -n "$MONGO_USER" ] && [ -n "$MONGO_PASSWORD" ]; then
-        mongorestore --host="$MONGO_HOST" --port="$MONGO_PORT" \
-                     --username="$MONGO_USER" --password="$MONGO_PASSWORD" \
-                     --db="$MONGO_DB" --drop "${TEMP_DIR}/${MONGO_DB}"
+        docker exec mongo mongorestore \
+            --host=localhost --port=27017 \
+            --username="$MONGO_USER" --password="$MONGO_PASSWORD" \
+            --db="$MONGO_DB" --drop "${RESTORE_TMP}/${MONGO_DB}"
     else
-        mongorestore --host="$MONGO_HOST" --port="$MONGO_PORT" \
-                     --db="$MONGO_DB" --drop "${TEMP_DIR}/${MONGO_DB}"
+        docker exec mongo mongorestore \
+            --host=localhost --port=27017 \
+            --db="$MONGO_DB" --drop "${RESTORE_TMP}/overleaf_backup_*/${MONGO_DB}"
     fi
 
-    rm -rf "$TEMP_DIR"
+    # 清理临时文件
+    docker exec mongo rm -rf "$RESTORE_TMP" "${RESTORE_TMP}.tar.gz"
+
     log_info "数据库恢复完成"
 }
 
@@ -123,7 +143,7 @@ list_backups() {
 # 列出所有用户
 list_users() {
     log_info "用户列表:"
-    mongo "$(get_mongo_uri)" --quiet --eval "
+    docker exec mongo mongosh "$MONGO_DB" --quiet --eval "
         db.users.find({}, {email: 1, isAdmin: 1, first_name: 1, last_name: 1}).forEach(function(user) {
             print(user.email + ' | Admin: ' + (user.isAdmin || false) + ' | Name: ' + (user.first_name || '') + ' ' + (user.last_name || ''));
         });
@@ -133,45 +153,21 @@ list_users() {
 # 创建管理员用户
 create_admin() {
     local email=$1
+    local password=$2
 
     if [ -z "$email" ]; then
         log_error "请提供邮箱地址"
         exit 1
     fi
 
-    log_info "创建管理员用户: $email"
+    # 如果没有提供密码，生成随机密码
+    if [ -z "$password" ]; then
+        password=$(openssl rand -base64 12)
+        log_info "生成的随机密码: $password"
+    fi
 
-    # 生成随机密码
-    PASSWORD=$(openssl rand -base64 12)
-
-    mongo "$(get_mongo_uri)" --quiet --eval "
-        var email = '$email';
-        var password = '$PASSWORD';
-
-        // 检查用户是否存在
-        var existing = db.users.findOne({email: email});
-        if (existing) {
-            print('用户已存在，将设置为管理员');
-            db.users.updateOne({email: email}, {\$set: {isAdmin: true}});
-        } else {
-            var bcrypt = require('bcrypt');
-            var hashedPassword = bcrypt.hashSync(password, 10);
-
-            db.users.insertOne({
-                email: email,
-                hashedPassword: hashedPassword,
-                isAdmin: true,
-                first_name: 'Admin',
-                last_name: 'User',
-                createdAt: new Date()
-            });
-            print('管理员用户已创建');
-        }
-    "
-
-    log_info "邮箱: $email"
-    log_info "密码: $PASSWORD"
-    log_warn "请立即修改密码！"
+    log_info "使用 Python 工具创建管理员用户..."
+    python3 overleaf_admin.py users create "$email" --password "$password" --admin
 }
 
 # 删除用户
@@ -191,7 +187,7 @@ delete_user() {
         exit 0
     fi
 
-    mongo "$(get_mongo_uri)" --quiet --eval "
+    docker exec mongo mongosh "$MONGO_DB" --quiet --eval "
         var result = db.users.deleteOne({email: '$email'});
         if (result.deletedCount > 0) {
             print('用户已删除');
@@ -204,7 +200,7 @@ delete_user() {
 # 列出项目
 list_projects() {
     log_info "项目列表:"
-    mongo "$(get_mongo_uri)" --quiet --eval "
+    docker exec mongo mongosh "$MONGO_DB" --quiet --eval "
         db.projects.find({}, {name: 1, owner_ref: 1}).limit(20).forEach(function(proj) {
             var owner = db.users.findOne({_id: proj.owner_ref});
             print(proj.name + ' | Owner: ' + (owner ? owner.email : 'Unknown'));
@@ -215,10 +211,10 @@ list_projects() {
 # 显示统计信息
 show_stats() {
     log_info "系统统计信息:"
-    mongo "$(get_mongo_uri)" --quiet --eval "
-        print('用户总数: ' + db.users.count());
-        print('项目总数: ' + db.projects.count());
-        print('管理员数: ' + db.users.count({isAdmin: true}));
+    docker exec mongo mongosh "$MONGO_DB" --quiet --eval "
+        print('用户总数: ' + db.users.countDocuments({}));
+        print('项目总数: ' + db.projects.countDocuments({}));
+        print('管理员数: ' + db.users.countDocuments({isAdmin: true}));
         print('');
         print('数据库大小:');
         printjson(db.stats());
@@ -228,7 +224,7 @@ show_stats() {
 # 优化数据库
 optimize_db() {
     log_info "优化数据库索引..."
-    mongo "$(get_mongo_uri)" --quiet --eval "
+    docker exec mongo mongosh "$MONGO_DB" --quiet --eval "
         db.users.reIndex();
         db.projects.reIndex();
         print('索引优化完成');
@@ -240,7 +236,7 @@ cleanup() {
     log_info "清理过期数据..."
 
     # 清理已删除的项目（假设有 deletedAt 字段）
-    mongo "$(get_mongo_uri)" --quiet --eval "
+    docker exec mongo mongosh "$MONGO_DB" --quiet --eval "
         var thirtyDaysAgo = new Date(Date.now() - 30*24*60*60*1000);
         var result = db.projects.deleteMany({
             deletedAt: {\$lt: thirtyDaysAgo}

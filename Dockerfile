@@ -1,14 +1,10 @@
 FROM python:3.11-slim
 
-# 安装 MongoDB 工具
+# 安装基础工具
+# 注意：不安装 MongoDB 工具，而是通过 docker exec 到 mongo 容器执行备份
 RUN apt-get update && apt-get install -y \
-    wget \
-    gnupg \
     curl \
-    && wget -qO - https://www.mongodb.org/static/pgp/server-7.0.asc | apt-key add - \
-    && echo "deb [ arch=amd64,arm64 ] https://repo.mongodb.org/apt/debian bullseye/mongodb-org/7.0 main" | tee /etc/apt/sources.list.d/mongodb-org-7.0.list \
-    && apt-get update \
-    && apt-get install -y mongodb-org-tools mongodb-org-shell \
+    openssl \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
