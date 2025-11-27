@@ -103,6 +103,9 @@ async function loadUsers(adminOnly = false) {
                         <button class="btn btn-sm btn-info btn-action" onclick="showResetPassword('${user.email}')" title="重置密码">
                             <i class="bi bi-key"></i>
                         </button>
+                        <button class="btn btn-sm btn-danger btn-action" onclick="deleteUser('${user.email}')" title="删除用户">
+                            <i class="bi bi-trash"></i>
+                        </button>
                     </td>
                 </tr>`;
             });
@@ -207,6 +210,28 @@ async function resetPassword(email, password) {
     }
 }
 
+// 删除用户
+async function deleteUser(email) {
+    if (!confirm(`确认删除用户 ${email}？此操作不可恢复！`)) return;
+
+    try {
+        const response = await fetch(`/api/users/${encodeURIComponent(email)}`, {
+            method: 'DELETE'
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showAlert(result.message, 'success');
+            loadUsers();
+        } else {
+            showAlert(result.error, 'danger');
+        }
+    } catch (error) {
+        showAlert('删除失败: ' + error.message, 'danger');
+    }
+}
+
 // 加载项目列表
 async function loadProjects() {
     const container = document.getElementById('projects-table-container');
@@ -219,14 +244,28 @@ async function loadProjects() {
         if (result.success) {
             const projects = result.data;
             let html = '<div class="table-responsive"><table class="table table-hover">';
-            html += '<thead><tr><th>项目名称</th><th>所有者</th><th>最后更新</th></tr></thead><tbody>';
+            html += '<thead><tr><th>项目名称</th><th>所有者</th><th>协作者</th><th>最后更新</th><th>操作</th></tr></thead><tbody>';
 
             projects.forEach(proj => {
                 const updated = proj.lastUpdated ? new Date(proj.lastUpdated).toLocaleString('zh-CN') : '-';
+                const collaborators = proj.collaborators && proj.collaborators.length > 0
+                    ? proj.collaborators.join(', ')
+                    : '<span class="text-muted">无</span>';
+
                 html += `<tr>
                     <td>${proj.name}</td>
                     <td>${proj.owner_email}</td>
+                    <td>${collaborators}</td>
                     <td>${updated}</td>
+                    <td>
+                        <button class="btn btn-sm btn-primary btn-action" onclick="showAddCollaborator('${proj._id}', '${proj.name}')" title="添加协作者">
+                            <i class="bi bi-person-plus"></i>
+                        </button>
+                        ${proj.collaborators && proj.collaborators.length > 0 ?
+                            `<button class="btn btn-sm btn-warning btn-action" onclick="showManageCollaborators('${proj._id}', '${proj.name}', ${JSON.stringify(proj.collaborators).replace(/"/g, '&quot;')})" title="管理协作者">
+                                <i class="bi bi-people"></i>
+                            </button>` : ''}
+                    </td>
                 </tr>`;
             });
 
@@ -237,6 +276,75 @@ async function loadProjects() {
         }
     } catch (error) {
         container.innerHTML = `<div class="alert alert-danger">加载失败: ${error.message}</div>`;
+    }
+}
+
+// 显示添加协作者对话框
+function showAddCollaborator(projectId, projectName) {
+    const email = prompt(`为项目 "${projectName}" 添加协作者\n\n请输入用户邮箱:`);
+    if (email) {
+        addCollaborator(projectId, email);
+    }
+}
+
+// 添加协作者
+async function addCollaborator(projectId, email) {
+    try {
+        const response = await fetch(`/api/projects/${projectId}/collaborators`, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({email})
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showAlert(result.message, 'success');
+            loadProjects();
+        } else {
+            showAlert(result.error, 'danger');
+        }
+    } catch (error) {
+        showAlert('添加失败: ' + error.message, 'danger');
+    }
+}
+
+// 显示管理协作者对话框
+function showManageCollaborators(projectId, projectName, collaborators) {
+    if (collaborators.length === 0) {
+        showAlert('该项目暂无协作者', 'info');
+        return;
+    }
+
+    const collabList = collaborators.join('\n');
+    const email = prompt(`项目 "${projectName}" 的协作者:\n${collabList}\n\n输入要移除的协作者邮箱:`);
+
+    if (email && collaborators.includes(email)) {
+        removeCollaborator(projectId, email);
+    } else if (email) {
+        showAlert('该用户不是此项目的协作者', 'warning');
+    }
+}
+
+// 移除协作者
+async function removeCollaborator(projectId, email) {
+    if (!confirm(`确认移除 ${email} 的协作权限？`)) return;
+
+    try {
+        const response = await fetch(`/api/projects/${projectId}/collaborators/${encodeURIComponent(email)}`, {
+            method: 'DELETE'
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            showAlert(result.message, 'success');
+            loadProjects();
+        } else {
+            showAlert(result.error, 'danger');
+        }
+    } catch (error) {
+        showAlert('移除失败: ' + error.message, 'danger');
     }
 }
 

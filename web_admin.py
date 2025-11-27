@@ -139,6 +139,20 @@ def reset_password(email):
         return jsonify({'success': False, 'error': str(e)}), 500
 
 
+@app.route('/api/users/<email>', methods=['DELETE'])
+def delete_user(email):
+    """删除用户"""
+    try:
+        result = admin.db.users.delete_one({'email': email})
+
+        if result.deleted_count > 0:
+            return jsonify({'success': True, 'message': f'用户 {email} 已删除'})
+        else:
+            return jsonify({'success': False, 'error': '未找到用户'}), 404
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
 @app.route('/api/projects', methods=['GET'])
 def list_projects():
     """列出项目"""
@@ -155,19 +169,86 @@ def list_projects():
         projects = list(admin.db.projects.find(query, {
             'name': 1,
             'owner_ref': 1,
-            'lastUpdated': 1
+            'lastUpdated': 1,
+            'collaberator_refs': 1
         }).limit(limit))
 
-        # 获取所有者信息
+        # 获取所有者和协作者信息
         for proj in projects:
             proj['_id'] = str(proj['_id'])
             owner = admin.db.users.find_one({'_id': proj['owner_ref']})
             proj['owner_email'] = owner['email'] if owner else 'Unknown'
             proj['owner_ref'] = str(proj['owner_ref'])
+
+            # 获取协作者列表
+            collab_refs = proj.get('collaberator_refs', [])
+            collaborators = []
+            for collab_id in collab_refs:
+                collab_user = admin.db.users.find_one({'_id': collab_id})
+                if collab_user:
+                    collaborators.append(collab_user['email'])
+            proj['collaborators'] = collaborators
+
             if 'lastUpdated' in proj:
                 proj['lastUpdated'] = proj['lastUpdated'].isoformat() if hasattr(proj['lastUpdated'], 'isoformat') else str(proj['lastUpdated'])
 
         return jsonify({'success': True, 'data': projects})
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/projects/<project_id>/collaborators', methods=['POST'])
+def add_collaborator(project_id):
+    """添加项目协作者"""
+    try:
+        from bson import ObjectId
+
+        data = request.get_json()
+        email = data.get('email')
+
+        if not email:
+            return jsonify({'success': False, 'error': '请提供用户邮箱'}), 400
+
+        # 查找用户
+        user = admin.db.users.find_one({'email': email})
+        if not user:
+            return jsonify({'success': False, 'error': '用户不存在'}), 404
+
+        # 添加协作者
+        result = admin.db.projects.update_one(
+            {'_id': ObjectId(project_id)},
+            {'$addToSet': {'collaberator_refs': user['_id']}}
+        )
+
+        if result.modified_count > 0 or result.matched_count > 0:
+            return jsonify({'success': True, 'message': f'已添加 {email} 为协作者'})
+        else:
+            return jsonify({'success': False, 'error': '项目不存在'}), 404
+    except Exception as e:
+        return jsonify({'success': False, 'error': str(e)}), 500
+
+
+@app.route('/api/projects/<project_id>/collaborators/<email>', methods=['DELETE'])
+def remove_collaborator(project_id, email):
+    """移除项目协作者"""
+    try:
+        from bson import ObjectId
+
+        # 查找用户
+        user = admin.db.users.find_one({'email': email})
+        if not user:
+            return jsonify({'success': False, 'error': '用户不存在'}), 404
+
+        # 移除协作者
+        result = admin.db.projects.update_one(
+            {'_id': ObjectId(project_id)},
+            {'$pull': {'collaberator_refs': user['_id']}}
+        )
+
+        if result.modified_count > 0:
+            return jsonify({'success': True, 'message': f'已移除 {email} 的协作权限'})
+        else:
+            return jsonify({'success': False, 'error': '项目不存在或用户不是协作者'}), 404
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
 
