@@ -21,10 +21,11 @@ WORKDIR /app
 # 复制依赖文件
 COPY requirements.txt .
 
-# 配置 pip 使用国内镜像源并安装依赖
-RUN pip config set global.index-url https://pypi.tuna.tsinghua.edu.cn/simple && \
-    pip config set global.trusted-host pypi.tuna.tsinghua.edu.cn && \
-    pip install --no-cache-dir -r requirements.txt
+# 安装 Python 依赖
+# 尝试多个镜像源以确保成功
+RUN pip install --no-cache-dir -r requirements.txt || \
+    pip install --no-cache-dir -i https://mirrors.aliyun.com/pypi/simple/ -r requirements.txt || \
+    pip install --no-cache-dir --trusted-host pypi.org --trusted-host files.pythonhosted.org -r requirements.txt
 
 # 复制应用文件
 COPY admin.sh .
