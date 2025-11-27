@@ -1,0 +1,27 @@
+version: '3.8'
+
+services:
+  overleaf-admin:
+    build: .
+    container_name: overleaf-admin
+    env_file:
+      - .env
+    volumes:
+      # 备份目录
+      - ./backups:/backups
+      # 挂载脚本以便开发时修改
+      - ./admin.sh:/app/admin.sh
+      - ./overleaf_admin.py:/app/overleaf_admin.py
+    networks:
+      # 连接到 Overleaf 的网络，以便访问 MongoDB
+      - overleaf_network
+    restart: unless-stopped
+    # 保持容器运行
+    command: tail -f /dev/null
+
+networks:
+  # 使用外部网络连接到 Overleaf 的 MongoDB
+  # 如果您的 Overleaf 使用不同的网络名称，请修改此处
+  overleaf_network:
+    external: true
+    name: overleaf_default
